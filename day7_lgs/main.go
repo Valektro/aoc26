@@ -18,17 +18,15 @@ type Coordinate struct {
 }
 
 type BetweenInstruction struct {
-	left              string
-	center            string
-	right             string
-	markedForDeletion bool
+	left   string
+	center string
+	right  string
 }
 
 type DiffInstruction struct {
-	from              string
-	to                string
-	diff              Coordinate
-	markedForDeletion bool
+	from string
+	to   string
+	diff Coordinate
 }
 
 func main() {

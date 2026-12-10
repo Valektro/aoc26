@@ -7,6 +7,7 @@ import (
 )
 
 const INPUT = "input.txt"
+const ITERATIONS = 5
 
 func main() {
 	input, _ := os.ReadFile(INPUT)
@@ -26,34 +27,33 @@ func main() {
 
 	// Part 2
 	var islands Islands
-	for range 5 {
+	for range ITERATIONS {
 		islands = grid.buildIslands()
 		islands.explore()
 
 		fmt.Printf("Islands count: %v\n", len(islands.islands))
 
 		for _, island := range islands.islands {
-			start, _, ok := island.findStartEndPoint()
-			if ok {
+			//start, _, _ := island.findStartEndPoint()
+			if len(island.islandConnectors) == 0 {
+				continue
+			}
+			start := island.points[island.islandConnectors[0]]
+			if true {
 				islands.fillIsland(island, start)
 			}
 		}
 	}
 
+	// Brute force remaining islands
+	if len(islands.islands) > 0 {
+		islands.fillRemainingIslands(islands.allPoints[Coordinate{52, 93}], islands.allPoints[Coordinate{61, 134}])
+	}
+
 	fmt.Println()
 	grid.print()
 
-	sumPoints := 0
-	for _, island := range islands.islands {
-		//start, end, ok := island.findStartEndPoint()
-		sumPoints += len(island.points)
-		//fmt.Println(island.stringIslandConnections())
-		//fmt.Println(island.islandConnectors)
-
-	}
-
 	fmt.Printf("\nCost: %v\n\n", eval(grid))
-	fmt.Printf("Remaining points: %v", sumPoints)
 }
 
 func deduceTraces(grid Grid) {

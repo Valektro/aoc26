@@ -9,7 +9,7 @@ import (
 type Island struct {
 	id               int
 	points           map[Coordinate]Point
-	islandConnectors map[Coordinate]struct{}
+	islandConnectors []Coordinate
 }
 
 func (grid Grid) constructIsland(c Coordinate, newId int) Island {
@@ -41,7 +41,7 @@ func (grid Grid) constructIsland(c Coordinate, newId int) Island {
 		}
 	}
 
-	island := Island{newId, points, make(map[Coordinate]struct{})}
+	island := Island{newId, points, []Coordinate{}}
 	return island
 }
 
@@ -69,12 +69,14 @@ func (islands Islands) explore() {
 				point.targetType = TARGET_ISLAND
 				point.targetIsland = targetIslandiId
 				point.targetPos = target
-				island.islandConnectors[point.pos] = struct{}{}
+				island.islandConnectors = append(island.islandConnectors, point.pos)
 			}
 
 			island.points[c] = point
 			islands.allPoints[c] = point
 		}
+
+		islands.islands[id] = island
 	}
 }
 
@@ -156,30 +158,15 @@ func (grid Grid) buildIslands() Islands {
 	return Islands{islands, cToIslandIds, allPoints, grid}
 }
 
-func (island Island) findStartEndPoint() (start, end Point, ok bool) {
-	targetIslands := 0
-	startSet := false
-	for _, point := range island.points {
-		if point.targetType == TARGET_ISLAND {
-			targetIslands++
-			if !startSet {
-				start = point
-				startSet = true
-			} else {
-				end = point
-			}
+func (islands Islands) fill(island Island, start, end Point, fillAllIslands bool) {
+	expectedSize := len(island.points)
+	if fillAllIslands {
+		expectedSize = 0
+		for _, island := range islands.islands {
+			expectedSize += len(island.points)
 		}
 	}
-	if targetIslands == 2 {
-		return start, end, true
-	} else {
-		return Point{}, Point{}, false
-	}
-}
 
-func (islands Islands) fillIsland(island Island, start Point) {
-	//fmt.Println(start.pos.string())
-	expectedSize := len(island.points)
 	visited := make(map[Coordinate]struct{})
 
 	path := make([]Coordinate, expectedSize)
@@ -197,7 +184,9 @@ func (islands Islands) fillIsland(island Island, start Point) {
 		visited[point.pos] = struct{}{}
 
 		if depth == expectedSize {
-			if point.targetType == TARGET_ISLAND {
+			finishConditionIsland := !fillAllIslands && point.targetType == TARGET_ISLAND
+			finishConditionAllIslands := fillAllIslands && point.pos == end.pos
+			if finishConditionIsland || finishConditionAllIslands {
 				// found perfect route
 				finalPath = slices.Clone(path)
 				finalDirections = slices.Clone(directions)
@@ -209,32 +198,43 @@ func (islands Islands) fillIsland(island Island, start Point) {
 
 		if comingFrom != FROM_CONNECTION && point.targetType != NO_TARGET {
 			_, ok := visited[point.targetPos]
-			if !ok && point.targetType == TARGET_POS {
+			if !ok && (point.targetType == TARGET_POS || fillAllIslands) {
 				// Into wormhole
 				traverse(islands.allPoints[point.targetPos], FROM_CONNECTION, depth+1)
 			}
-		} else {
-			_, ok := visited[point.pos.top()]
-			if !ok && point.top.anotherPoint() {
-				traverse(islands.allPoints[point.pos.top()], UP, depth+1)
+
+			if point.targetType == TARGET_ISLAND && !fillAllIslands {
+				for i := 0; i < len(island.islandConnectors); i++ {
+					possibleTargetPos := island.islandConnectors[i]
+					_, ok := visited[possibleTargetPos]
+					if !ok {
+						// Into wormhole
+						traverse(islands.allPoints[possibleTargetPos], FROM_CONNECTION, depth+1)
+					}
+				}
 			}
 
-			_, ok = visited[point.pos.right()]
-			if !ok && point.right.anotherPoint() {
-				traverse(islands.allPoints[point.pos.right()], RIGHT, depth+1)
+			delete(visited, point.pos)
+			return
+		}
 
-			}
+		_, ok := visited[point.pos.top()]
+		if !ok && point.top.anotherPoint() {
+			traverse(islands.allPoints[point.pos.top()], UP, depth+1)
+		}
+		_, ok = visited[point.pos.right()]
+		if !ok && point.right.anotherPoint() {
+			traverse(islands.allPoints[point.pos.right()], RIGHT, depth+1)
 
-			_, ok = visited[point.pos.bottom()]
-			if !ok && point.bottom.anotherPoint() {
-				traverse(islands.allPoints[point.pos.bottom()], DOWN, depth+1)
+		}
+		_, ok = visited[point.pos.bottom()]
+		if !ok && point.bottom.anotherPoint() {
+			traverse(islands.allPoints[point.pos.bottom()], DOWN, depth+1)
 
-			}
-
-			_, ok = visited[point.pos.left()]
-			if !ok && point.left.anotherPoint() {
-				traverse(islands.allPoints[point.pos.left()], LEFT, depth+1)
-			}
+		}
+		_, ok = visited[point.pos.left()]
+		if !ok && point.left.anotherPoint() {
+			traverse(islands.allPoints[point.pos.left()], LEFT, depth+1)
 		}
 
 		delete(visited, point.pos)
@@ -242,8 +242,13 @@ func (islands Islands) fillIsland(island Island, start Point) {
 
 	traverse(start, FROM_CONNECTION, 1)
 
-	if numPossiblePaths > 1 {
-		fmt.Printf("Island with id %v has %v possible paths\n", island.id, numPossiblePaths)
+	if numPossiblePaths > 2 {
+		//fmt.Printf("Island with id %v has %v possible paths\n", island.id, numPossiblePaths)
+		return
+	}
+
+	if numPossiblePaths == 0 {
+		fmt.Printf("Island with id %v has no possible path!!!\n", island.id)
 		return
 	}
 
@@ -284,7 +289,12 @@ func (islands Islands) fillIsland(island Island, start Point) {
 		// draw point into grid
 		islands.grid.set(pos, point.deduceSymbol())
 	}
+}
 
-	//fmt.Printf("Final path: %v\n", finalPath)
-	//fmt.Printf("Final dirs: %v\n", finalDirections)
+func (islands Islands) fillIsland(island Island, start Point) {
+	islands.fill(island, start, Point{}, false)
+}
+
+func (islands Islands) fillRemainingIslands(start, end Point) {
+	islands.fill(Island{}, start, end, true)
 }
